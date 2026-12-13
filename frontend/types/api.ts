@@ -188,3 +188,63 @@ export interface DocumentCatalogue {
   stats: KnowledgeBaseStats;
   documents: DocumentInfo[];
 }
+
+export type AgentIntent =
+  | "financial_query"
+  | "customer_enquiry"
+  | "lead_management"
+  | "human_escalation"
+  | "general_query";
+
+export interface IntentClassification {
+  intent: AgentIntent;
+  confidence: number;
+  reasoning: string;
+}
+
+export interface SafetyResult {
+  is_safe: boolean;
+  requires_escalation: boolean;
+  reason: string;
+}
+
+export interface AgentExecutionStep {
+  agent_name: string;
+  status: string;
+  latency_ms: number;
+}
+
+export interface EnquiryDraft {
+  customer_name: string | null;
+  enquiry_type: string;
+  message: string;
+  requested_amount: number | null;
+}
+
+export interface LeadDraft {
+  customer_name: string | null;
+  product_interest: string;
+  requested_amount: number | null;
+  notes: string;
+  source: string;
+}
+
+export interface AgentRequest {
+  message: string;
+}
+
+export interface AgentResponse {
+  request_id: string;
+  answer: string;
+  classification: IntentClassification | null;
+  safety: SafetyResult;
+  sources: SourceCitation[];
+  enquiry_data: Partial<EnquiryDraft>;
+  lead_data: Partial<LeadDraft>;
+  requires_confirmation: boolean;
+  requires_human: boolean;
+  execution_steps: AgentExecutionStep[];
+  total_tokens: number;
+  latency_ms: number;
+  error: string | null;
+}

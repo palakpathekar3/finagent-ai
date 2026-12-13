@@ -22,21 +22,27 @@ import remarkGfm from "remark-gfm";
 
 import AppShell from "@/components/layout/app-shell";
 import SourceCitations from "@/components/assistant/source-citations";
-import RAGMetrics from "@/components/assistant/rag-metrics";
-import { sendChatMessage } from "@/lib/api";
-import type { ChatMessage } from "@/types/api";
+import AgentExecutionTrace from "@/components/assistant/agent-execution-trace";
+import IntentClassificationCard from "@/components/assistant/intent-classification";
+import SafetyStatus from "@/components/assistant/safety-status";
+import AgentDraft from "@/components/assistant/agent-draft";
+import { sendAgentMessage } from "@/lib/api";
+import type { ChatMessage, AgentResponse } from "@/types/api";
+
+type AgentChatMessage = ChatMessage & {
+  agentResponse?: AgentResponse;
+};
 
 const suggestions = [
   "What is a personal loan?",
   "What documents are required for a home loan?",
-  "How does a business loan work?",
-  "What is the difference between EMI and interest?",
+  "Submit a personal loan enquiry for Demo Customer for INR 200000.",
+  "Create a new lead for Demo Lead interested in a home loan of INR 2500000.",
 ];
 
 export default function AssistantPage() {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<AgentChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [sessionId, setSessionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -51,7 +57,7 @@ export default function AssistantPage() {
 
   const totalTokens = messages.reduce(
     (total, message) =>
-      total + (message.metadata?.totalTokens ?? 0),
+      total + (message.agentResponse?.total_tokens ?? 0),
     0
   );
 
@@ -87,34 +93,28 @@ export default function AssistantPage() {
     ]);
 
     try {
-      const response = await sendChatMessage({
-        message: text,
-        session_id: sessionId,
-      });
+      const data = await sendAgentMessage(text);
 
-      if (!response.data) {
-        throw new Error("AI returned an empty response.");
-      }
-
-      const data = response.data;
-
-      setSessionId(data.session_id);
-
-      const assistantMessage: ChatMessage = {
-        id: crypto.randomUUID(),
+      const assistantMessage: AgentChatMessage = {
+        id: data.request_id,
         role: "assistant",
         content: data.answer,
-        createdAt: data.created_at,
-        metadata: {
-          model: data.model,
-          totalTokens: data.total_tokens,
-          latencyMs: data.latency_ms,
-          sources: data.sources ?? [],
-          ragEnabled: data.rag_enabled ?? false,
-          retrievedChunks: data.retrieved_chunks ?? 0,
-          retrievalLatencyMs: data.retrieval_latency_ms ?? 0,
-        },
+        createdAt: new Date().toISOString(),
+        agentResponse: data,
       };
+
+      if (!data.safety.is_safe) {
+        setMessages((previous) =>
+          previous.map((message) =>
+            message.id === userMessage.id
+              ? {
+                  ...message,
+                  content: "[Request blocked by safety checks]",
+                }
+              : message
+          )
+        );
+      }
 
       setMessages((previous) => [
         ...previous,
@@ -144,7 +144,6 @@ export default function AssistantPage() {
     if (busyRef.current) return;
 
     setMessages([]);
-    setSessionId(null);
     setInput("");
     setError("");
   }
@@ -166,7 +165,7 @@ export default function AssistantPage() {
               </h1>
 
               <p className="mt-1 text-sm text-slate-400">
-                Intelligent financial customer support
+                Intelligent multi-agent financial automation
               </p>
             </div>
           </div>
@@ -196,21 +195,19 @@ export default function AssistantPage() {
             },
             {
               label: "Last Response",
-              value: lastResponse?.metadata
-                ? `${(lastResponse.metadata.latencyMs / 1000).toFixed(2)}s`
+              value: lastResponse?.agentResponse
+                ? `${(lastResponse.agentResponse.latency_ms / 1000).toFixed(2)}s`
                 : "--",
               icon: Clock,
             },
             {
-              label: "Retrieved Chunks",
-              value: lastResponse?.metadata?.retrievedChunks ?? 0,
+              label: "Execution Steps",
+              value: lastResponse?.agentResponse?.execution_steps.length ?? 0,
               icon: Layers,
             },
             {
-              label: "Retrieval Latency",
-              value: lastResponse?.metadata?.ragEnabled
-                ? `${lastResponse.metadata.retrievalLatencyMs.toFixed(0)}ms`
-                : "--",
+              label: "Source Citations",
+              value: lastResponse?.agentResponse?.sources.length ?? 0,
               icon: Database,
             },
           ].map((metric) => (
@@ -249,7 +246,7 @@ export default function AssistantPage() {
               </p>
 
               <p className="text-xs text-slate-400">
-                Powered by Google Gemini and Qdrant RAG
+                Powered by LangGraph, Gemini and Qdrant
               </p>
             </div>
           </div>
@@ -334,31 +331,43 @@ export default function AssistantPage() {
                     </p>
                   )}
 
-                  {message.metadata && (
-                    <>
-                      <RAGMetrics
-                        ragEnabled={message.metadata.ragEnabled}
-                        retrievedChunks={message.metadata.retrievedChunks}
-                        retrievalLatencyMs={message.metadata.retrievalLatencyMs}
+                  {message.agentResponse && (
+                    <div className="mt-4 space-y-4">
+                      <SafetyStatus
+                        safety={message.agentResponse.safety}
+                        requiresHuman={message.agentResponse.requires_human}
+                      />
+
+                      <IntentClassificationCard
+                        classification={message.agentResponse.classification}
+                      />
+
+                      <AgentExecutionTrace
+                        steps={message.agentResponse.execution_steps}
                       />
 
                       <SourceCitations
-                        sources={message.metadata.sources}
+                        sources={message.agentResponse.sources}
                       />
-                    </>
-                  )}
 
-                  {message.metadata && (
-                    <div className="mt-4 flex flex-wrap gap-3 border-t border-slate-700 pt-3 text-xs text-slate-400">
-                      <span>{message.metadata.model}</span>
+                      <AgentDraft response={message.agentResponse} />
 
-                      <span>
-                        {message.metadata.totalTokens} tokens
-                      </span>
+                      {message.agentResponse.error && (
+                        <p className="text-sm text-amber-400">
+                          Workflow completed with a fallback.
+                          Manual review may be required.
+                        </p>
+                      )}
 
-                      <span>
-                        {(message.metadata.latencyMs / 1000).toFixed(2)}s
-                      </span>
+                      <div className="flex flex-wrap gap-3 border-t border-slate-700 pt-3 text-xs text-slate-400">
+                        <span>LangGraph Multi-Agent</span>
+                        <span>
+                          {message.agentResponse.total_tokens} tokens
+                        </span>
+                        <span>
+                          {(message.agentResponse.latency_ms / 1000).toFixed(2)}s
+                        </span>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -374,7 +383,7 @@ export default function AssistantPage() {
                   size={18}
                 />
 
-                Generating response...
+                Executing multi-agent workflow...
               </div>
             )}
 

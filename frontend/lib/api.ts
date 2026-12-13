@@ -215,3 +215,25 @@ export function getDocuments(signal?: AbortSignal) {
     }
   );
 }
+
+export async function sendAgentMessage(
+  message: string,
+): Promise<import("@/types/api").AgentResponse> {
+  const response = await apiRequest<
+    import("@/types/api").APIResponse<
+      import("@/types/api").AgentResponse
+    >
+  >(`${API_V1}/agents/chat`, {
+    method: "POST",
+    body: JSON.stringify({ message }),
+    signal: AbortSignal.timeout(240000),
+  });
+
+  if (!response.success || !response.data) {
+    throw new Error(
+      response.message || "Agent workflow failed",
+    );
+  }
+
+  return response.data;
+}
