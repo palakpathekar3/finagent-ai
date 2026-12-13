@@ -50,3 +50,7 @@ Thumbs.db
 # Editor settings
 .vscode/
 .idea/
+
+/data/vector_store/
+
+/data/processed/chunks/
