@@ -237,3 +237,27 @@ export async function sendAgentMessage(
 
   return response.data;
 }
+
+export async function getLatestEvaluation() {
+  return apiRequest<
+    import("@/types/api").APIResponse<
+      import("@/types/api").EvaluationReport
+    >
+  >(`${API_V1}/evaluations/latest`);
+}
+
+export async function getEvaluationHistory(limit = 20) {
+  return apiRequest<
+    import("@/types/api").APIResponse<
+      import("@/types/api").EvaluationSummary[]
+    >
+  >(`${API_V1}/evaluations?limit=${limit}`);
+}
+
+export async function getEvaluationReport(runId: string) {
+  return apiRequest<
+    import("@/types/api").APIResponse<
+      import("@/types/api").EvaluationReport
+    >
+  >(`${API_V1}/evaluations/${encodeURIComponent(runId)}`);
+}

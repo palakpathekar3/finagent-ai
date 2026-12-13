@@ -1,7 +1,6 @@
 from time import perf_counter
 from uuid import uuid4
 
-from google import genai
 from google.genai import types
 
 from backend.core.config import settings
@@ -12,6 +11,7 @@ from backend.models.assistant import (
 from backend.prompts.financial_assistant import (
     FINANCIAL_ASSISTANT_SYSTEM_PROMPT,
 )
+from backend.reliability.gemini_gateway import generate_content
 
 
 class LLMService:
@@ -28,26 +28,19 @@ class LLMService:
 
         start_time = perf_counter()
 
-        with genai.Client(
-            api_key=settings.gemini_api_key.get_secret_value(),
-            http_options=types.HttpOptions(
-                timeout=settings.llm_timeout_seconds * 1000
-            ),
-        ) as client:
-
-            response = client.models.generate_content(
-                model=settings.llm_model,
-                contents=request.message,
-                config=types.GenerateContentConfig(
-                    system_instruction=(
-                        FINANCIAL_ASSISTANT_SYSTEM_PROMPT
-                    ),
-                    temperature=settings.llm_temperature,
-                    max_output_tokens=(
-                        settings.llm_max_output_tokens
-                    ),
+        response = generate_content(
+            model=settings.llm_model,
+            contents=request.message,
+            config=types.GenerateContentConfig(
+                system_instruction=(
+                    FINANCIAL_ASSISTANT_SYSTEM_PROMPT
                 ),
-            )
+                temperature=settings.llm_temperature,
+                max_output_tokens=(
+                    settings.llm_max_output_tokens
+                ),
+            ),
+        )
 
         latency_ms = round(
             (perf_counter() - start_time) * 1000,

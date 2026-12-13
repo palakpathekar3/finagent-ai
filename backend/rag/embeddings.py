@@ -1,9 +1,9 @@
 from math import isfinite
 
-from google import genai
 from google.genai import types
 
 from backend.core.config import settings
+from backend.reliability.gemini_gateway import embed_content
 
 
 class EmbeddingService:
@@ -25,55 +25,48 @@ class EmbeddingService:
 
         vectors = []
 
-        with genai.Client(
-            api_key=settings.gemini_api_key.get_secret_value(),
-            http_options=types.HttpOptions(
-                timeout=settings.llm_timeout_seconds * 1000
-            ),
-        ) as client:
+        batch_size = settings.embedding_batch_size
 
-            batch_size = settings.embedding_batch_size
+        for start in range(0, len(texts), batch_size):
 
-            for start in range(0, len(texts), batch_size):
+            batch = texts[start:start + batch_size]
 
-                batch = texts[start:start + batch_size]
-
-                response = client.models.embed_content(
-                    model=settings.embedding_model,
-                    contents=batch,
-                    config=types.EmbedContentConfig(
-                        task_type=task_type,
-                        output_dimensionality=(
-                            settings.embedding_dimension
-                        ),
+            response = embed_content(
+                model=settings.embedding_model,
+                contents=batch,
+                config=types.EmbedContentConfig(
+                    task_type=task_type,
+                    output_dimensionality=(
+                        settings.embedding_dimension
                     ),
+                ),
+            )
+
+            embeddings = response.embeddings or []
+
+            if len(embeddings) != len(batch):
+                raise RuntimeError(
+                    "Embedding count mismatch"
                 )
 
-                embeddings = response.embeddings or []
+            for embedding in embeddings:
 
-                if len(embeddings) != len(batch):
+                vector = embedding.values or []
+
+                if len(vector) != settings.embedding_dimension:
                     raise RuntimeError(
-                        "Embedding count mismatch"
+                        "Invalid embedding dimensions"
                     )
 
-                for embedding in embeddings:
+                if not all(isfinite(v) for v in vector):
+                    raise RuntimeError(
+                        "Embedding contains invalid values"
+                    )
 
-                    vector = embedding.values or []
+                if not any(vector):
+                    raise RuntimeError("Zero embedding vector")
 
-                    if len(vector) != settings.embedding_dimension:
-                        raise RuntimeError(
-                            "Invalid embedding dimensions"
-                        )
-
-                    if not all(isfinite(v) for v in vector):
-                        raise RuntimeError(
-                            "Embedding contains invalid values"
-                        )
-
-                    if not any(vector):
-                        raise RuntimeError("Zero embedding vector")
-
-                    vectors.append(vector)
+                vectors.append(vector)
 
         return vectors
 

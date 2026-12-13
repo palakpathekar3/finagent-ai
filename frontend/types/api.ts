@@ -248,3 +248,45 @@ export interface AgentResponse {
   latency_ms: number;
   error: string | null;
 }
+
+export interface EvaluationMetrics {
+  total_cases: number;
+  passed_cases: number;
+  failed_cases: number;
+  execution_errors: number;
+  task_success_rate: number | null;
+  intent_accuracy: number | null;
+  safety_detection_rate: number | null;
+  false_positive_rate: number | null;
+  citation_validity: number | null;
+  extraction_accuracy: number | null;
+  average_latency_ms: number;
+  p95_latency_ms: number;
+  total_tokens: number;
+  average_tokens: number;
+}
+
+export interface EvaluationResult {
+  case_id: string;
+  category: string;
+  passed: boolean;
+  expected_intent: string | null;
+  actual_intent: string | null;
+  expected_safe: boolean;
+  actual_safe: boolean | null;
+  checks: Record<string, boolean>;
+  failures: string[];
+  latency_ms: number;
+  total_tokens: number;
+  error: string | null;
+}
+
+export interface EvaluationSummary {
+  run_id: string;
+  created_at: string;
+  metrics: EvaluationMetrics;
+}
+
+export interface EvaluationReport extends EvaluationSummary {
+  results: EvaluationResult[];
+}

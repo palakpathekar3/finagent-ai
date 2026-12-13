@@ -1,7 +1,6 @@
 from time import perf_counter
 
 import httpx
-from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
 
@@ -15,6 +14,7 @@ from backend.models.agent import (
 from backend.prompts.agent_prompts import (
     INTENT_CLASSIFIER_PROMPT,
 )
+from backend.reliability.gemini_gateway import generate_content
 
 
 def classify_intent(
@@ -24,23 +24,16 @@ def classify_intent(
     if not settings.gemini_api_key:
         raise RuntimeError("Gemini API key is missing")
 
-    with genai.Client(
-        api_key=settings.gemini_api_key.get_secret_value(),
-        http_options=types.HttpOptions(
-            timeout=settings.llm_timeout_seconds * 1000,
+    response = generate_content(
+        model=settings.llm_model,
+        contents=message,
+        config=types.GenerateContentConfig(
+            system_instruction=INTENT_CLASSIFIER_PROMPT,
+            temperature=0.0,
+            response_mime_type="application/json",
+            response_schema=IntentClassification,
         ),
-    ) as client:
-
-        response = client.models.generate_content(
-            model=settings.llm_model,
-            contents=message,
-            config=types.GenerateContentConfig(
-                system_instruction=INTENT_CLASSIFIER_PROMPT,
-                temperature=0.0,
-                response_mime_type="application/json",
-                response_schema=IntentClassification,
-            ),
-        )
+    )
 
     if not response.text:
         raise RuntimeError("Empty classification response")

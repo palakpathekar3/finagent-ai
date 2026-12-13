@@ -54,3 +54,16 @@ Thumbs.db
 /data/vector_store/
 
 /data/processed/chunks/
+
+# Evaluation runtime artifacts
+/results/
+
+# Local secrets
+.env
+.env.local
+.env.*.local
+
+# Python cache
+__pycache__/
+.pytest_cache/
+.ruff_cache/

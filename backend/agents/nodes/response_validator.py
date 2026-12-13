@@ -28,8 +28,13 @@ def response_validator(state: AgentState) -> AgentState:
     if not answer:
         issues.append("Empty response")
 
-    if not evaluate_safety(answer).is_safe:
-        issues.append("Potentially restricted response")
+    output_safety = evaluate_safety(answer)
+
+    if not output_safety.is_safe:
+        issues.append(
+            "Potentially restricted response: "
+            + output_safety.reason
+        )
 
     cited_ids = set(extract_citation_ids(answer))
     available_ids = {

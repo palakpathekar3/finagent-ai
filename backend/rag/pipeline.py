@@ -2,7 +2,6 @@ import json
 from time import perf_counter
 from uuid import uuid4
 
-from google import genai
 from google.genai import types
 
 from backend.core.config import settings
@@ -14,6 +13,7 @@ from backend.models.assistant import (
 from backend.prompts.rag_prompt import RAG_SYSTEM_PROMPT
 from backend.rag.citations import extract_citation_ids
 from backend.rag.retriever import semantic_retriever
+from backend.reliability.gemini_gateway import generate_content
 
 
 class RAGPipeline:
@@ -89,24 +89,17 @@ class RAGPipeline:
             ensure_ascii=False,
         )
 
-        with genai.Client(
-            api_key=settings.gemini_api_key.get_secret_value(),
-            http_options=types.HttpOptions(
-                timeout=settings.llm_timeout_seconds * 1000
-            ),
-        ) as client:
-
-            response = client.models.generate_content(
-                model=settings.llm_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=RAG_SYSTEM_PROMPT,
-                    temperature=settings.llm_temperature,
-                    max_output_tokens=(
-                        settings.llm_max_output_tokens
-                    ),
+        response = generate_content(
+            model=settings.llm_model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=RAG_SYSTEM_PROMPT,
+                temperature=settings.llm_temperature,
+                max_output_tokens=(
+                    settings.llm_max_output_tokens
                 ),
-            )
+            ),
+        )
 
         answer = (response.text or "").strip()
 
