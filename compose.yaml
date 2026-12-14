@@ -1,0 +1,97 @@
+name: finagent-ai
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${DB_NAME:-finagent_db}
+      POSTGRES_USER: ${DB_USER:-finagent_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+    networks:
+      - finagent_network
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      CORS_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
+
+    command:
+      - sh
+      - -c
+      - >
+        python -m backend.database.init_db &&
+        exec python -m uvicorn backend.main:app
+        --host 0.0.0.0 --port 8000
+
+    ports:
+      - "127.0.0.1:8003:8000"
+
+    volumes:
+      - vector_data:/app/data/vector_store
+      - processed_data:/app/data/processed
+      - evaluation_data:/app/results/evaluations
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    networks:
+      - finagent_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      BACKEND_API_URL: http://backend:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY is required}
+      FRONTEND_ALLOWED_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
+
+    ports:
+      - "127.0.0.1:3001:3000"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - finagent_network
+
+volumes:
+  postgres_data:
+  vector_data:
+  processed_data:
+  evaluation_data:
+
+networks:
+  finagent_network:
+    driver: bridge
