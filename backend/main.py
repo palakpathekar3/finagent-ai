@@ -2,8 +2,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.router import api_router
+from backend.core.config import get_settings
 from backend.core.exceptions import register_exception_handlers
 from backend.models.response import APIResponse
+from backend.security.rate_limit_middleware import RateLimitMiddleware
 
 app = FastAPI(
     title="FinAgent AI API",
@@ -25,12 +27,13 @@ app = FastAPI(
     },
 )
 
+settings = get_settings()
+
+app.add_middleware(RateLimitMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=settings.allowed_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

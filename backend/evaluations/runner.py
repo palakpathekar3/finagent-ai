@@ -1,11 +1,12 @@
 from datetime import UTC, datetime
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, sleep
 from uuid import uuid4
 
 import httpx
 from pydantic import ValidationError
 
+from backend.core.config import get_settings
 from backend.evaluations.checkpoint import (
     CHECKPOINT_PATH,
     EvaluationCheckpoint,
@@ -34,10 +35,41 @@ def evaluate_case(
     started = perf_counter()
 
     try:
-        response = client.post(
-            endpoint,
-            json={"message": case.message},
-        )
+        for attempt in range(3):
+            response = client.post(
+                endpoint,
+                json={"message": case.message},
+            )
+
+            if response.status_code != 429 or attempt == 2:
+                break
+
+            try:
+                error = response.json().get("error")
+            except (ValueError, AttributeError):
+                break
+
+            if (
+                not isinstance(error, dict)
+                or error.get("code") != "RATE_LIMIT_EXCEEDED"
+            ):
+                break
+
+            try:
+                delay = int(
+                    response.headers.get("Retry-After", "60")
+                )
+            except ValueError:
+                delay = 60
+
+            delay = max(1, min(delay, 60))
+
+            print(
+                f"  Rate limited. Waiting {delay}s.",
+                flush=True,
+            )
+
+            sleep(delay + 0.1)
 
         response.raise_for_status()
 
@@ -103,10 +135,26 @@ def run_evaluations(
     if not cases:
         raise ValueError("No evaluation cases provided.")
 
-    endpoint = (
-        base_url.rstrip("/")
-        + "/api/v1/agents/chat"
-    )
+    trusted_urls = {
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+    }
+
+    base_url = base_url.rstrip("/")
+
+    if base_url not in trusted_urls:
+        raise ValueError(
+            "Evaluation backend URL is not trusted."
+        )
+
+    key = get_settings().internal_api_key
+
+    if key is None or not key.get_secret_value():
+        raise RuntimeError(
+            "Evaluation authentication is not configured."
+        )
+
+    endpoint = base_url + "/api/v1/agents/chat"
 
     if resume:
         checkpoint = load_checkpoint(
@@ -141,7 +189,12 @@ def run_evaluations(
 
     print("-" * 70)
 
-    with httpx.Client(timeout=timeout) as client:
+    with httpx.Client(
+        timeout=timeout,
+        follow_redirects=False,
+        trust_env=False,
+        headers={"X-API-Key": key.get_secret_value()},
+    ) as client:
 
         for index, case in enumerate(cases, 1):
 

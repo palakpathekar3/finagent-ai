@@ -11,6 +11,7 @@ from backend.models.agent import (
     LeadDraft,
 )
 from backend.rag.citations import extract_citation_ids
+from backend.security.content_scanner import contains_restricted_content
 
 
 def response_validator(state: AgentState) -> AgentState:
@@ -54,6 +55,18 @@ def response_validator(state: AgentState) -> AgentState:
         and not sources
     ):
         issues.append("Missing financial citations")
+
+    if contains_restricted_content(enquiry):
+        issues.append("Restricted content in enquiry draft")
+
+    if contains_restricted_content(lead):
+        issues.append("Restricted content in lead draft")
+
+    if (
+        classification is not None
+        and contains_restricted_content(classification.reasoning)
+    ):
+        issues.append("Restricted classification content")
 
     if enquiry and lead:
         issues.append("Conflicting drafts")
@@ -100,6 +113,7 @@ def response_validator(state: AgentState) -> AgentState:
                 "validated. Please contact an authorized "
                 "representative."
             ),
+            "classification": None,
             "sources": [],
             "enquiry_data": {},
             "lead_data": {},

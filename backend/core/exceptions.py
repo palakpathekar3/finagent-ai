@@ -7,6 +7,44 @@ from starlette.exceptions import HTTPException
 
 logger = logging.getLogger(__name__)
 
+ERRORS = {
+    400: ("BAD_REQUEST", "Invalid request."),
+    401: ("UNAUTHORIZED", "Authentication required."),
+    403: ("FORBIDDEN", "Access denied."),
+    404: ("NOT_FOUND", "Resource not found."),
+    409: ("CONFLICT", "Resource conflict."),
+    410: ("ENDPOINT_RETIRED", "Endpoint is retired."),
+    422: ("VALIDATION_ERROR", "Request validation failed."),
+    429: ("RATE_LIMIT_EXCEEDED", "Too many requests."),
+    500: ("INTERNAL_SERVER_ERROR", "Internal server error."),
+    503: ("SERVICE_UNAVAILABLE", "Service unavailable."),
+}
+
+
+def error_response(
+    status_code: int,
+    code: str,
+    message: str,
+    headers: dict | None = None,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        headers={
+            **(headers or {}),
+            "Cache-Control": "no-store",
+        },
+        content={
+            "success": False,
+            "message": message,
+            "data": None,
+            "error": {
+                "code": code,
+                "message": message,
+                "field": None,
+            },
+        },
+    )
+
 
 def register_exception_handlers(app: FastAPI) -> None:
 
@@ -15,32 +53,26 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request,
         exc: HTTPException,
     ):
-        error_codes = {
-            400: "BAD_REQUEST",
-            401: "UNAUTHORIZED",
-            403: "FORBIDDEN",
-            404: "NOT_FOUND",
-            409: "CONFLICT",
-            422: "VALIDATION_ERROR",
-            429: "RATE_LIMIT_EXCEEDED",
+        code, message = ERRORS.get(
+            exc.status_code,
+            ("HTTP_ERROR", "Request could not be processed."),
+        )
+
+        safe_headers = {
+            name: value
+            for name, value in (exc.headers or {}).items()
+            if name.lower() in {
+                "retry-after",
+                "www-authenticate",
+                "allow",
+            }
         }
 
-        return JSONResponse(
-            status_code=exc.status_code,
-            headers=exc.headers,
-            content={
-                "success": False,
-                "message": str(exc.detail),
-                "data": None,
-                "error": {
-                    "code": error_codes.get(
-                        exc.status_code,
-                        "HTTP_ERROR",
-                    ),
-                    "message": str(exc.detail),
-                    "field": None,
-                },
-            },
+        return error_response(
+            exc.status_code,
+            code,
+            message,
+            safe_headers,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -48,27 +80,10 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request,
         exc: RequestValidationError,
     ):
-        errors = exc.errors()
-
-        first_error = errors[0] if errors else {}
-
-        field = ".".join(str(item) for item in first_error.get("loc", []))
-
-        return JSONResponse(
-            status_code=422,
-            content={
-                "success": False,
-                "message": "Request validation failed",
-                "data": None,
-                "error": {
-                    "code": "VALIDATION_ERROR",
-                    "message": first_error.get(
-                        "msg",
-                        "Invalid request",
-                    ),
-                    "field": field or None,
-                },
-            },
+        return error_response(
+            422,
+            "VALIDATION_ERROR",
+            "Request validation failed.",
         )
 
     @app.exception_handler(Exception)
@@ -77,20 +92,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         exc: Exception,
     ):
         logger.error(
-            "Unhandled application error",
-            exc_info=exc,
+            "Unhandled application error: %s",
+            type(exc).__name__,
         )
 
-        return JSONResponse(
-            status_code=500,
-            content={
-                "success": False,
-                "message": "Internal server error",
-                "data": None,
-                "error": {
-                    "code": "INTERNAL_SERVER_ERROR",
-                    "message": "An unexpected error occurred",
-                    "field": None,
-                },
-            },
+        return error_response(
+            500,
+            "INTERNAL_SERVER_ERROR",
+            "An unexpected error occurred.",
         )

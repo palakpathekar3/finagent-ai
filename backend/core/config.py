@@ -9,6 +9,31 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+
+    internal_api_key: SecretStr | None = None
+
+
+    cors_origins: str = (
+        "http://localhost:3000,"
+        "http://127.0.0.1:3000"
+    )
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        origins = [
+            origin.strip()
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
+
+        if "*" in origins:
+            raise ValueError(
+                "Wildcard CORS origins are not allowed."
+            )
+
+        return origins
+
+
     app_name: str = "FinAgent AI"
     app_env: str = "development"
     debug: bool = False

@@ -83,7 +83,7 @@ export default function AssistantPage() {
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: "user",
-      content: text,
+      content: "[Checking request safety...]",
       createdAt: new Date().toISOString(),
     };
 
@@ -103,37 +103,42 @@ export default function AssistantPage() {
         agentResponse: data,
       };
 
-      if (!data.safety.is_safe) {
-        setMessages((previous) =>
-          previous.map((message) =>
-            message.id === userMessage.id
-              ? {
-                  ...message,
-                  content: "[Request blocked by safety checks]",
-                }
-              : message
-          )
-        );
-      }
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === userMessage.id
+            ? {
+                ...message,
+                content: !data.safety.is_safe
+                  ? "[Request blocked by safety checks]"
+                  : data.error
+                    ? "[Request processed with fallback]"
+                    : "[Request processed]",
+              }
+            : message
+        )
+      );
 
       setMessages((previous) => [
         ...previous,
         assistantMessage,
       ]);
-    } catch (err) {
+    } catch {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to generate a response."
+        "Unable to process your request. Please try again using non-sensitive information."
       );
 
       setMessages((previous) =>
-        previous.filter(
-          (message) => message.id !== userMessage.id
+        previous.map((message) =>
+          message.id === userMessage.id
+            ? {
+                ...message,
+                content: "[Request could not be processed]",
+              }
+            : message
         )
       );
 
-      setInput(text);
+      setInput("");
     } finally {
       busyRef.current = false;
       setLoading(false);
@@ -320,7 +325,9 @@ export default function AssistantPage() {
                     <div className="space-y-3 text-sm leading-7 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:text-white [&_pre]:overflow-x-auto [&_a]:text-teal-300">
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
-                        disallowedElements={["img"]}
+                        disallowedElements={["img", "a"]}
+                        unwrapDisallowed
+                        skipHtml
                       >
                         {message.content}
                       </ReactMarkdown>
@@ -427,6 +434,9 @@ export default function AssistantPage() {
                 }}
                 placeholder="Ask a financial question..."
                 aria-label="Financial question"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
                 rows={2}
                 maxLength={4000}
                 disabled={loading}

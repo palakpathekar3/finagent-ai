@@ -14,11 +14,8 @@ import type {
     DocumentCatalogue,
   } from "@/types/api";
   
-  const API_URL = (
-    process.env.NEXT_PUBLIC_API_URL ||
-    "http://localhost:8000"
-  ).replace(/\/$/, "");
-  
+  const API_URL = "/api/backend";
+
   const API_V1 = "/api/v1";
   
   // Generic API request
