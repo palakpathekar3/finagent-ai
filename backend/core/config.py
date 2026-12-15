@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     db_name: str = "finagent_db"
     db_user: str = "finagent_user"
     db_password: SecretStr
+    db_sslmode: str = "prefer"
+    db_sslrootcert: str | None = None
+    db_pool_size: int = Field(default=5, gt=0)
+    db_max_overflow: int = Field(default=10, ge=0)
 
 
     llm_provider: str = "gemini"
@@ -78,6 +82,11 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> URL:
+        query = {"sslmode": self.db_sslmode}
+
+        if self.db_sslrootcert:
+            query["sslrootcert"] = self.db_sslrootcert
+
         return URL.create(
             drivername="postgresql+psycopg",
             username=self.db_user,
@@ -85,6 +94,7 @@ class Settings(BaseSettings):
             host=self.db_host,
             port=self.db_port,
             database=self.db_name,
+            query=query,
         )
 
 
